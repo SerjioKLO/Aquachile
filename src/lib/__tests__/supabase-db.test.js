@@ -8,6 +8,7 @@ import {
   eliminarArchivosCurriculum,
   crearSolicitudEvaluacion,
   analizarCurriculumConIA,
+  subirCurriculumADrive,
 } from "../supabase-db";
 import { supabase } from "@/lib/supabase";
 
@@ -372,6 +373,56 @@ describe("supabase-db.js - Integración con Supabase", () => {
       await expect(analizarCurriculumConIA(10)).rejects.toThrow(
         "El archivo no contiene texto legible"
       );
+    });
+  });
+
+  describe("subirCurriculumADrive", () => {
+    it("debe lanzar error si faltan archivo, nombreCompleto o rut", async () => {
+      await expect(subirCurriculumADrive(null, "Carolina Muñoz", "12.345.678-9")).rejects.toThrow(
+        "Debe proporcionar un archivo de currículum para subir a Google Drive."
+      );
+      const mockFile = new File(["cv"], "cv.pdf", { type: "application/pdf" });
+      await expect(subirCurriculumADrive(mockFile, "", "12.345.678-9")).rejects.toThrow(
+        "Debe proporcionar el nombre completo y el RUT"
+      );
+    });
+
+    it("debe enviar FormData a la Edge Function 'subir-drive' y retornar la respuesta", async () => {
+      const mockFile = new File(["contenido pdf"], "mi_cv.pdf", { type: "application/pdf" });
+      const respuestaEsperada = {
+        success: true,
+        folderId: "folder_123",
+        fileId: "file_456",
+        folderUrl: "https://drive.google.com/drive/folders/folder_123",
+      };
+
+      supabase.functions.invoke.mockResolvedValueOnce({
+        data: respuestaEsperada,
+        error: null,
+      });
+
+      const res = await subirCurriculumADrive(mockFile, "  Carolina Muñoz  ", " 12.345.678-9 ");
+
+      expect(supabase.functions.invoke).toHaveBeenCalledWith("subir-drive", {
+        body: expect.any(FormData),
+      });
+      const formDataEnviado = supabase.functions.invoke.mock.calls[0][1].body;
+      expect(formDataEnviado.get("file")).toBe(mockFile);
+      expect(formDataEnviado.get("nombreCompleto")).toBe("Carolina Muñoz");
+      expect(formDataEnviado.get("rut")).toBe("12.345.678-9");
+      expect(res).toEqual(respuestaEsperada);
+    });
+
+    it("debe lanzar error descriptivo si la Edge Function retorna error", async () => {
+      const mockFile = new File(["contenido"], "cv.pdf", { type: "application/pdf" });
+      supabase.functions.invoke.mockResolvedValueOnce({
+        data: { success: false, error: "Credenciales de Google Drive inválidas" },
+        error: null,
+      });
+
+      await expect(
+        subirCurriculumADrive(mockFile, "Carolina Muñoz", "12.345.678-9")
+      ).rejects.toThrow("Credenciales de Google Drive inválidas");
     });
   });
 });

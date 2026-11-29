@@ -25,7 +25,8 @@ import { enviarConfirmacionPostulacion } from "@/services/resendService";
 import {
   cargarCatalogoSupabase,
   resolverCargoParaCandidato,
-  subirCurriculum
+  subirCurriculum,
+  subirCurriculumADrive
 } from "@/lib/supabase-db";
 import { useDatos } from "@/context/data-context";
 import { Input } from "@/components/ui/input";
@@ -279,7 +280,14 @@ export function PostulacionPage({ initialValues } = {}) {
       }
     }
 
-    // 4. Enviar confirmación por correo
+    // 4. Respaldar currículum en Google Drive (no bloqueante si ya se guardó en Supabase)
+    try {
+      await subirCurriculumADrive(data.cv, data.nombre.trim(), data.rut);
+    } catch (driveErr) {
+      console.error("Error al respaldar currículum en Google Drive:", driveErr);
+    }
+
+    // 5. Enviar confirmación por correo
     const fechaFormateada = new Date().toLocaleDateString("es-CL", {
       day: "2-digit",
       month: "long",
@@ -294,7 +302,7 @@ export function PostulacionPage({ initialValues } = {}) {
       fecha: fechaFormateada
     });
 
-    // 5. Registrar en el contexto (fallback / sincronización local)
+    // 6. Registrar en el contexto (fallback / sincronización local)
     const candIdCtx = insertado?.id ? `c${insertado.id}` : `c${Date.now()}`;
     guardarCandidato({
       id: candIdCtx,

@@ -3,7 +3,12 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { PostulacionPage, postulacionSchema } from "../PostulacionPage";
 import { useDatos } from "@/context/data-context";
-import { subirCurriculum, resolverCargoParaCandidato, crearSolicitudEvaluacion } from "@/lib/supabase-db";
+import {
+  subirCurriculum,
+  subirCurriculumADrive,
+  resolverCargoParaCandidato,
+  crearSolicitudEvaluacion,
+} from "@/lib/supabase-db";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
@@ -19,6 +24,12 @@ vi.mock("@/lib/supabase-db", () => ({
   }),
   resolverCargoParaCandidato: vi.fn(),
   subirCurriculum: vi.fn(),
+  subirCurriculumADrive: vi.fn().mockResolvedValue({
+    success: true,
+    folderId: "folder-1",
+    fileId: "file-1",
+    folderUrl: "https://drive.google.com/drive/folders/folder-1",
+  }),
   crearSolicitudEvaluacion: vi.fn(),
 }));
 
@@ -214,10 +225,75 @@ describe("PostulacionPage.jsx - Subida de CV y validaciones", () => {
         );
       });
 
+      expect(subirCurriculumADrive).toHaveBeenCalledWith(
+        mockFile,
+        "Carolina Andrea Muñoz",
+        "12.345.678-9"
+      );
       expect(crearSolicitudEvaluacion).not.toHaveBeenCalled();
       expect(mockCrearSolicitud).not.toHaveBeenCalled();
 
       expect(toast.success).toHaveBeenCalledWith("¡Postulación enviada exitosamente!");
+    });
+
+    it("si falla la subida a Google Drive, registra el error sin bloquear el registro ya guardado en Supabase", async () => {
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const mockFile = new File(["contenido del cv"], "curriculum.pdf", {
+        type: "application/pdf",
+      });
+
+      subirCurriculum.mockResolvedValueOnce({
+        path: "123456789/123456789_cv.pdf",
+        nombreOriginal: "curriculum.pdf",
+      });
+
+      resolverCargoParaCandidato.mockResolvedValueOnce({
+        familia_id: 1,
+        cargo_id: 2,
+        cargo_personalizado: null,
+      });
+
+      supabase.from.mockReturnValue({
+        insert: vi.fn().mockReturnValue({
+          select: () => ({
+            single: async () => ({
+              data: { id: 46, rut: "12.345.678-9", nombre_completo: "Carolina Muñoz" },
+              error: null,
+            }),
+          }),
+        }),
+      });
+
+      subirCurriculumADrive.mockRejectedValueOnce(new Error("Drive temporalmente no disponible"));
+
+      render(
+        <MemoryRouter>
+          <PostulacionPage
+            initialValues={{
+              nombre: "Carolina Andrea Muñoz",
+              rut: "12.345.678-9",
+              correo: "carolina@correo.cl",
+              telefono: "+56912345678",
+              familia: "Tecnología / IT",
+              cargo: "Desarrollador Backend",
+              cv: mockFile,
+            }}
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /enviar postulación/i }));
+
+      await waitFor(() => {
+        expect(mockGuardarCandidato).toHaveBeenCalled();
+      });
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "Error al respaldar currículum en Google Drive:",
+        expect.any(Error)
+      );
+      expect(toast.success).toHaveBeenCalledWith("¡Postulación enviada exitosamente!");
+      consoleErrorSpy.mockRestore();
     });
   });
 });

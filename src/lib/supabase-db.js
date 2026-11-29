@@ -363,5 +363,46 @@ export async function analizarCurriculumConIA(identificador) {
   };
 }
 
+/**
+ * Sube el currículum del postulante a Google Drive creando automáticamente una carpeta
+ * con el formato "<Nombre Completo> - <RUT>" a través de la Edge Function 'subir-drive'.
+ *
+ * @param {File} archivo - Archivo de currículum a respaldar en Google Drive
+ * @param {string} nombreCompleto - Nombre completo del postulante
+ * @param {string} rut - RUT del postulante
+ * @returns {Promise<{ success: boolean, folderId: string, fileId: string, folderUrl: string }>}
+ */
+export async function subirCurriculumADrive(archivo, nombreCompleto, rut) {
+  if (!archivo) {
+    throw new Error("Debe proporcionar un archivo de currículum para subir a Google Drive.");
+  }
+
+  const nombreLimpio = String(nombreCompleto || "").trim();
+  const rutLimpio = String(rut || "").trim();
+
+  if (!nombreLimpio || !rutLimpio) {
+    throw new Error("Debe proporcionar el nombre completo y el RUT del postulante para crear la carpeta en Google Drive.");
+  }
+
+  const formData = new FormData();
+  formData.append("file", archivo);
+  formData.append("nombreCompleto", nombreLimpio);
+  formData.append("rut", rutLimpio);
+
+  const { data, error } = await supabase.functions.invoke("subir-drive", {
+    body: formData
+  });
+
+  if (error) {
+    throw new Error(error.message || "Error al invocar la función de respaldo en Google Drive.");
+  }
+
+  if (data?.error || data?.success === false) {
+    throw new Error(data?.error || "No se pudo respaldar el currículum en Google Drive.");
+  }
+
+  return data;
+}
+
 
 
