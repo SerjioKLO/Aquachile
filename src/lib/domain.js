@@ -191,6 +191,7 @@ export const PREGUNTAS_POR_FAMILIA = {
 export function evaluacionVacia() {
   return {
     fechaEntrevista: "",
+    horaEntrevista: "",
     conclusiones: "",
     dictamen: "",
     preguntasUsadas: {},

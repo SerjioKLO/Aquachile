@@ -248,11 +248,13 @@ export function DataProvider({ children }) {
               ),
               evaluador:evaluador_id (
                 id,
-                nombre_completo
+                nombre_completo,
+                correo
               ),
               resultado_evaluacion (
                 id,
                 fecha_entrevista,
+                hora_entrevista,
                 notas_clinicas,
                 dictamen
               )
@@ -305,6 +307,7 @@ export function DataProvider({ children }) {
                   "Sin cargo",
                 familia: s.candidato?.familia_cargo?.nombre || "Sin familia",
                 psicologo: s.evaluador?.nombre_completo || "Sin evaluador",
+                psicologoCorreo: s.evaluador?.correo || "",
                 psicologoId: s.evaluador_id,
                 prioridad: s.prioridad || "Media",
                 estado: s.estado || "Pendiente",
@@ -325,6 +328,9 @@ export function DataProvider({ children }) {
                 evaluacion: res
                   ? {
                       fechaEntrevista: res.fecha_entrevista || "",
+                      horaEntrevista: res.hora_entrevista
+                        ? String(res.hora_entrevista).slice(0, 5)
+                        : "",
                       conclusiones: res.notas_clinicas || "",
                       dictamen: res.dictamen || "Pendiente",
                       preguntasUsadas: {},
@@ -796,32 +802,108 @@ export function DataProvider({ children }) {
       });
 
       if (backendConectado) {
-        try {
-          await api.solicitudes.guardarEvaluacion(id, evaluacion);
-        } catch (err) {
-          console.warn("No se pudo sincronizar evaluación con backend:", err);
+        await api.solicitudes.guardarEvaluacion(id, evaluacion);
+      } else {
+        const numericSolId = Number(String(id).replace(/\D/g, ""));
+        if (numericSolId) {
+          const { error } = await supabase.from("resultado_evaluacion").upsert(
+            {
+              solicitud_id: numericSolId,
+              fecha_entrevista: evaluacion.fechaEntrevista || hoyISO(),
+              hora_entrevista: evaluacion.horaEntrevista || null,
+              notas_clinicas:
+                evaluacion.conclusiones || evaluacion.notasClinicas || "",
+              dictamen: evaluacion.dictamen || "Pendiente"
+            },
+            { onConflict: "solicitud_id" }
+          );
+          if (error) {
+            throw new Error(`No se pudo guardar el resultado de evaluación: ${error.message}`);
+          }
+        }
+      }
+
+      if (evaluacion.fechaEntrevista && evaluacion.horaEntrevista) {
+        const numericSolId = Number(String(id).replace(/\D/g, ""));
+        const solicitud = solicitudes.find((item) => item.id === id);
+        const candidato = candidatos.find(
+          (item) => item.id === solicitud?.candidatoId
+        );
+
+        if (!numericSolId) {
+          throw new Error("No se puede agendar una entrevista sin una solicitud guardada.");
+        }
+
+        let evaluadorCorreo = solicitud?.psicologoCorreo;
+        if (!evaluadorCorreo && solicitud?.psicologoId) {
+          const { data, error } = await supabase
+            .from("usuario")
+            .select("correo")
+            .eq("id", solicitud.psicologoId)
+            .maybeSingle();
+          if (error) {
+            throw new Error(`No se pudo obtener el correo del evaluador: ${error.message}`);
+          }
+          evaluadorCorreo = data?.correo;
+        }
+        if (!evaluadorCorreo && solicitud?.psicologo) {
+          const { data, error } = await supabase
+            .from("usuario")
+            .select("correo")
+            .ilike("nombre_completo", solicitud.psicologo.trim())
+            .maybeSingle();
+          if (error) {
+            throw new Error(`No se pudo obtener el correo del evaluador: ${error.message}`);
+          }
+          evaluadorCorreo = data?.correo;
+        }
+        if (!evaluadorCorreo) {
+          throw new Error("La solicitud no tiene un correo válido para el evaluador asignado.");
+        }
+
+        const { data, error } = await supabase.functions.invoke(
+          "crear-evento-entrevista",
+          {
+            body: {
+              solicitudId: numericSolId,
+              fecha: evaluacion.fechaEntrevista,
+              hora: evaluacion.horaEntrevista,
+              evaluadorCorreo,
+              evaluadorNombre: solicitud?.psicologo || "Evaluador",
+              candidatoNombre: candidato?.nombre || "Candidato",
+              cargo: solicitud?.cargo || ""
+            }
+          }
+        );
+        if (error || data?.error) {
+          const detalle = error?.message || data?.error || "Error desconocido";
+          throw new Error(
+            `La evaluación se guardó, pero no se pudo enviar la invitación de Calendar: ${detalle}`
+          );
         }
       } else {
-        try {
-          const numericSolId = Number(String(id).replace(/\D/g, ""));
-          if (numericSolId) {
-            await supabase.from("resultado_evaluacion").upsert(
-              {
-                solicitud_id: numericSolId,
-                fecha_entrevista: evaluacion.fechaEntrevista || hoyISO(),
-                notas_clinicas:
-                  evaluacion.conclusiones || evaluacion.notasClinicas || "",
-                dictamen: evaluacion.dictamen || "Pendiente"
-              },
-              { onConflict: "solicitud_id" }
+        const numericSolId = Number(String(id).replace(/\D/g, ""));
+        const solicitud = solicitudes.find((item) => item.id === id);
+        const teniaEntrevistaAgendada = Boolean(
+          solicitud?.evaluacion?.fechaEntrevista &&
+            solicitud?.evaluacion?.horaEntrevista
+        );
+
+        if (numericSolId && teniaEntrevistaAgendada) {
+          const { data, error } = await supabase.functions.invoke(
+            "crear-evento-entrevista",
+            { body: { solicitudId: numericSolId, cancelar: true } }
+          );
+          if (error || data?.error) {
+            const detalle = error?.message || data?.error || "Error desconocido";
+            throw new Error(
+              `La evaluación se guardó, pero no se pudo cancelar la invitación de Calendar: ${detalle}`
             );
           }
-        } catch (err) {
-          console.warn("No se pudo guardar resultado de evaluación en Supabase:", err);
         }
       }
     },
-    [backendConectado]
+    [backendConectado, solicitudes, candidatos]
   );
 
   const restablecerDatosPrueba = useCallback(() => {

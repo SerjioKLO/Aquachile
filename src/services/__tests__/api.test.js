@@ -56,6 +56,7 @@ describe("api.js - Mappers DTO y Cliente API", () => {
         actualizada: "2026-10-31T10:00:00",
         evaluacion: {
           fechaEntrevista: "2026-10-31",
+          horaEntrevista: "09:30",
           conclusiones: "Buen perfil técnico",
           dictamen: "Recomendado",
           preguntasRespondidas: JSON.stringify({
@@ -71,6 +72,7 @@ describe("api.js - Mappers DTO y Cliente API", () => {
       expect(res.psicologo).toBe("Ps. Andrés Miranda");
       expect(res.prioridad).toBe("Alta");
       expect(res.evaluacion.dictamen).toBe("Recomendado");
+      expect(res.evaluacion.horaEntrevista).toBe("09:30");
       expect(res.evaluacion.preguntasUsadas["¿Cómo reacciona ante fallas?"]).toBe(true);
     });
 
@@ -145,6 +147,31 @@ describe("api.js - Mappers DTO y Cliente API", () => {
         expect.objectContaining({
           method: "PATCH",
           body: JSON.stringify({ estado: "Finalizada" }),
+        })
+      );
+    });
+
+    it("solicitudes.guardarEvaluacion() incluye la hora de entrevista", async () => {
+      globalThis.fetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 5 }),
+      });
+
+      await api.solicitudes.guardarEvaluacion("s5", {
+        fechaEntrevista: "2026-11-30",
+        horaEntrevista: "09:30",
+        conclusiones: "",
+        dictamen: "",
+        preguntasUsadas: {},
+        notasPregunta: {},
+      });
+
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        expect.stringContaining("/solicitudes/5/evaluacion"),
+        expect.objectContaining({
+          method: "PUT",
+          body: expect.stringContaining('"horaEntrevista":"09:30"'),
         })
       );
     });

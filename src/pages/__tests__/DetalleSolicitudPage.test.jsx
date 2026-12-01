@@ -84,6 +84,18 @@ describe("DetalleSolicitudPage.jsx - Evaluación y Reglas de Negocio", () => {
     expect(screen.getByText(/Batería para la familia Tecnología \/ IT/i)).toBeInTheDocument();
   });
 
+  it("debe permitir ingresar la hora de entrevista", () => {
+    render(
+      <MemoryRouter initialEntries={["/solicitudes/s10"]}>
+        <Routes>
+          <Route path="/solicitudes/:id" element={<DetalleSolicitudPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByLabelText("Hora de entrevista")).toHaveAttribute("type", "time");
+  });
+
   it("debe impedir avanzar a 'Completada' si no se han completado conclusiones y dictamen", () => {
     render(
       <MemoryRouter initialEntries={["/solicitudes/s10"]}>

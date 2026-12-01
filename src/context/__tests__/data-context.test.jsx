@@ -6,6 +6,9 @@ import { api } from "@/services/api";
 
 vi.mock("@/lib/supabase", () => ({
   supabase: {
+    functions: {
+      invoke: vi.fn().mockResolvedValue({ data: { ok: true }, error: null }),
+    },
     from: vi.fn().mockReturnValue({
       select: () => ({
         order: vi.fn().mockResolvedValue({ data: null, error: new Error("offline") }),
@@ -86,6 +89,82 @@ describe("data-context.jsx - DataProvider y useDatos", () => {
     expect(result.current.solicitudes).toEqual([]);
     expect(result.current.cargos.length).toBeGreaterThan(0);
     expect(result.current.familias.length).toBeGreaterThan(0);
+  });
+
+  it("guardarEvaluacion() debe solicitar una invitación cuando hay fecha y hora", async () => {
+    localStorage.setItem(
+      "aquachile_solicitudes_v4",
+      JSON.stringify([
+        {
+          id: "s10",
+          candidatoId: "c1",
+          psicologo: "Ps. Andrés Miranda",
+          psicologoCorreo: "andres@example.com",
+          evaluacion: {},
+        },
+      ])
+    );
+    localStorage.setItem(
+      "aquachile_candidatos_v4",
+      JSON.stringify([{ id: "c1", nombre: "Candidato de prueba" }])
+    );
+
+    const { result } = renderHook(() => useDatos(), { wrapper: DataProvider });
+
+    await act(async () => {
+      await result.current.guardarEvaluacion("s10", {
+        fechaEntrevista: "2026-12-10",
+        horaEntrevista: "09:30",
+        conclusiones: "",
+        dictamen: "",
+      });
+    });
+
+    expect(supabase.functions.invoke).toHaveBeenCalledWith(
+      "crear-evento-entrevista",
+      {
+        body: expect.objectContaining({
+          solicitudId: 10,
+          fecha: "2026-12-10",
+          hora: "09:30",
+          evaluadorCorreo: "andres@example.com",
+          candidatoNombre: "Candidato de prueba",
+        }),
+      }
+    );
+  });
+
+  it("guardarEvaluacion() debe cancelar la invitación si se quita la fecha u hora", async () => {
+    localStorage.setItem(
+      "aquachile_solicitudes_v4",
+      JSON.stringify([
+        {
+          id: "s10",
+          candidatoId: "c1",
+          psicologo: "Ps. Andrés Miranda",
+          evaluacion: {
+            fechaEntrevista: "2026-12-10",
+            horaEntrevista: "09:30",
+          },
+        },
+      ])
+    );
+
+    const { result } = renderHook(() => useDatos(), { wrapper: DataProvider });
+
+    await act(async () => {
+      await result.current.guardarEvaluacion("s10", {
+        fechaEntrevista: "",
+        horaEntrevista: "",
+        conclusiones: "",
+        dictamen: "",
+      });
+    });
+
+    expect(supabase.functions.invoke).toHaveBeenCalledWith(
+      "crear-evento-entrevista",
+      { body: { solicitudId: 10, cancelar: true } }
+    );
   });
 
   it("guardarCandidato() debe agregar un nuevo candidato a la lista y persistir en localStorage", async () => {

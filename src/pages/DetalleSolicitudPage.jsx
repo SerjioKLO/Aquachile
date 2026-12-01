@@ -171,7 +171,7 @@ export function DetalleSolicitudPage() {
   const preguntasBase = PREGUNTAS_POR_FAMILIA[solicitud.familia] || [];
   const preguntas = tienePreguntasIa ? preguntasIa : preguntasBase;
   const usadas = preguntas.filter((p) => form?.preguntasUsadas?.[p]).length;
-  function guardar() {
+  async function guardar() {
     if (!solicitud) return;
     if (
       (solicitud.estado === "Completada" || solicitud.estado === "Finalizada") &&
@@ -180,10 +180,19 @@ export function DetalleSolicitudPage() {
       toast.error("Debe seleccionar un dictamen para una evaluación completada.");
       return;
     }
-    guardarEvaluacion(solicitud.id, form);
-    toast.success("Evaluación guardada");
+    try {
+      await guardarEvaluacion(solicitud.id, form);
+      toast.success(
+        form.fechaEntrevista && form.horaEntrevista
+          ? "Evaluación guardada e invitación de Calendar enviada"
+          : "Evaluación guardada"
+      );
+    } catch (err) {
+      console.error("Error al guardar la evaluación:", err);
+      toast.error(err?.message || "No se pudo guardar la evaluación.");
+    }
   }
-  function avanzar(estado) {
+  async function avanzar(estado) {
     if (!solicitud) return;
     if (
       (estado === "Completada" || estado === "Finalizada") &&
@@ -192,9 +201,14 @@ export function DetalleSolicitudPage() {
       toast.error("Complete conclusiones y dictamen antes de finalizar.");
       return;
     }
-    guardarEvaluacion(solicitud.id, form);
-    cambiarEstado(solicitud.id, estado);
-    toast.success(`Estado actualizado a ${estado}`);
+    try {
+      await guardarEvaluacion(solicitud.id, form);
+      await cambiarEstado(solicitud.id, estado);
+      toast.success(`Estado actualizado a ${estado}`);
+    } catch (err) {
+      console.error("Error al actualizar la evaluación:", err);
+      toast.error(err?.message || "No se pudo actualizar la evaluación.");
+    }
   }
   return <div>
       <Button asChild variant="ghost" size="sm" className="-ml-2">
@@ -558,12 +572,22 @@ export function DetalleSolicitudPage() {
             <div className="space-y-1.5">
               <Label htmlFor="fechaEntrevista">Fecha de entrevista</Label>
               <Input
-    id="fechaEntrevista"
-    type="date"
-    disabled={!editable}
-    value={form.fechaEntrevista}
-    onChange={(e) => setForm({ ...form, fechaEntrevista: e.target.value })}
-  />
+                id="fechaEntrevista"
+                type="date"
+                disabled={!editable}
+                value={form.fechaEntrevista}
+                onChange={(e) => setForm({ ...form, fechaEntrevista: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="horaEntrevista">Hora de entrevista</Label>
+              <Input
+                id="horaEntrevista"
+                type="time"
+                disabled={!editable}
+                value={form.horaEntrevista || ""}
+                onChange={(e) => setForm({ ...form, horaEntrevista: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="conclusiones">Conclusiones</Label>

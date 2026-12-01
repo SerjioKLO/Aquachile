@@ -51,6 +51,7 @@ export function toFrontendSolicitud(dto) {
   }
   const evaluacion = {
     fechaEntrevista: dto.evaluacion?.fechaEntrevista || "",
+    horaEntrevista: dto.evaluacion?.horaEntrevista || "",
     conclusiones: dto.evaluacion?.conclusiones || "",
     dictamen: dto.evaluacion?.dictamen || "",
     preguntasUsadas,
@@ -63,6 +64,7 @@ export function toFrontendSolicitud(dto) {
     cargo: dto.cargoNombre || "",
     familia: dto.familiaNombre || "Operaciones / Producci\xF3n",
     psicologo: dto.responsableNombre || "Ps. Camila Rojas",
+    psicologoCorreo: dto.responsableCorreo || "",
     prioridad: dto.prioridad || "Media",
     fechaSolicitud: dto.fechaSolicitud || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
     estado: dto.estado || "Pendiente",
@@ -165,6 +167,7 @@ export const api = {
       const numericId = typeof id === "string" ? id.replace(/\D/g, "") : id;
       const payload = {
         fechaEntrevista: evaluacion.fechaEntrevista,
+        horaEntrevista: evaluacion.horaEntrevista,
         conclusiones: evaluacion.conclusiones,
         dictamen: evaluacion.dictamen,
         preguntasRespondidas: JSON.stringify({
