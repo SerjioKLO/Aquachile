@@ -3,43 +3,75 @@
 
 import { enviarEmailConfirmacion, enviarEmailCitacion } from "./services/resendService.js";
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
 Deno.serve(async (req: Request) => {
-  // Manejo de CORS para llamadas desde el frontend
   if (req.method === "OPTIONS") {
-    return new Response(null, {
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-      },
-    });
+    return new Response(null, { headers: corsHeaders });
   }
 
   try {
     const payload = await req.json();
-    const { tipo = "confirmacion", nombre, rut, cargo, familia, correo, fecha, fechaEntrevista, psicologo } = payload;
 
-    if (!correo || !nombre || !rut) {
+    const fechaEntrevista =
+      payload.fecha_entrevista || payload.fechaEntrevista || payload.fecha || "";
+    const horaEntrevista =
+      payload.hora_entrevista || payload.horaEntrevista || payload.hora || "";
+
+    const candidato = payload.candidato || {};
+    const evaluador = payload.evaluador || {};
+
+    const nombre = payload.nombre || candidato.nombre || "";
+    const rut = payload.rut || candidato.rut || "";
+    const correo = payload.correo || candidato.correo || "";
+    const telefono = payload.telefono || candidato.telefono || "";
+    const cargo = payload.cargo || "";
+    const familia = payload.familia || "";
+    const psicologo =
+      payload.psicologo || payload.evaluadorNombre || evaluador.nombre || "";
+    const evaluadorCorreo = payload.evaluadorCorreo || evaluador.correo || "";
+
+    const esCitacion =
+      payload.tipo === "citacion" ||
+      Boolean(payload.fecha_entrevista || payload.hora_entrevista || payload.horaEntrevista);
+
+    if (esCitacion) {
+      if (!nombre) {
+        return new Response(
+          JSON.stringify({
+            error: "Faltan campos obligatorios para la citación: nombre del candidato",
+          }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
+      }
+    } else if (!correo || !nombre || !rut) {
       return new Response(
         JSON.stringify({ error: "Faltan campos obligatorios: correo, nombre, rut" }),
         {
           status: 400,
-          headers: {
-            "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*",
-          },
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
         }
       );
     }
 
-    const resultado = tipo === "citacion"
+    const resultado = esCitacion
       ? await enviarEmailCitacion({
           nombre,
           rut,
+          correo,
+          telefono,
           cargo,
           familia,
-          correo,
-          fechaEntrevista: fechaEntrevista || fecha,
+          fechaEntrevista,
+          horaEntrevista,
           psicologo,
+          evaluadorCorreo,
         })
       : await enviarEmailConfirmacion({
           nombre,
@@ -47,30 +79,26 @@ Deno.serve(async (req: Request) => {
           cargo,
           familia,
           correo,
-          fecha,
+          fecha: payload.fecha,
         });
 
     if (!resultado.ok) {
-      return new Response(
-        JSON.stringify({ error: resultado.error }),
-        {
-          status: 500,
-          headers: {
-            "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*",
-          },
-        }
-      );
+      return new Response(JSON.stringify({ error: resultado.error }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     return new Response(
-      JSON.stringify({ ok: true, id: resultado.data?.id }),
+      JSON.stringify({
+        ok: true,
+        id: resultado.data?.id,
+        idCandidato: resultado.data?.idCandidato ?? null,
+        idEvaluador: resultado.data?.idEvaluador ?? null,
+      }),
       {
         status: 200,
-        headers: {
-          "Content-Type": "application/json",
-          "Access-Control-Allow-Origin": "*",
-        },
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       }
     );
   } catch (err) {
@@ -79,10 +107,7 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({ error: "Error interno del servidor al procesar la solicitud" }),
       {
         status: 500,
-        headers: {
-          "Content-Type": "application/json",
-          "Access-Control-Allow-Origin": "*",
-        },
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       }
     );
   }

@@ -142,27 +142,7 @@ export function getTemplateConfirmacion({ nombre, rut, cargo, familia, correo, f
   `;
 }
 
-/**
- * Plantilla de correo electrónico de citación a entrevista psicolaboral - AquaChile
- * @param {Object} datos
- * @param {string} datos.nombre - Nombre del candidato
- * @param {string} datos.rut - RUT del candidato
- * @param {string} datos.cargo - Cargo postulado
- * @param {string} datos.familia - Familia / Área del cargo
- * @param {string} [datos.fechaEntrevista] - Fecha de la entrevista (ej: "2026-11-25")
- * @param {string} [datos.psicologo] - Psicólogo/a evaluador asignado
- * @returns {string} HTML formateado para el correo
- */
-export function getTemplateCitacionEntrevista({
-  nombre,
-  rut,
-  cargo,
-  familia,
-  fechaEntrevista,
-  psicologo
-}) {
-  const anioActual = new Date().getFullYear();
-
+function formatearFechaEntrevistaTexto(fechaEntrevista) {
   let fechaTexto = fechaEntrevista || "A coordinar";
   if (fechaEntrevista && fechaEntrevista.includes("-")) {
     const partes = fechaEntrevista.split("-");
@@ -177,6 +157,42 @@ export function getTemplateCitacionEntrevista({
       }
     }
   }
+  return fechaTexto;
+}
+
+function renderBannerModoDemo(mensaje) {
+  if (!mensaje) return "";
+  return `
+    <tr>
+      <td style="background:#fef3c7;border-bottom:1px solid #fde68a;padding:10px 40px;">
+        <p style="margin:0;font-size:12px;color:#92400e;font-weight:600;">
+          ${mensaje}
+        </p>
+      </td>
+    </tr>
+  `;
+}
+
+/**
+ * Plantilla de correo electrónico de citación a entrevista psicolaboral para el candidato - AquaChile
+ */
+export function getTemplateCitacionEntrevista({
+  nombre,
+  rut,
+  cargo,
+  familia,
+  fechaEntrevista,
+  horaEntrevista,
+  psicologo,
+  googleCalendarUrl,
+  modoDemoBanner = ""
+}) {
+  const anioActual = new Date().getFullYear();
+  const fechaTexto = formatearFechaEntrevistaTexto(fechaEntrevista);
+  const horaCorta = typeof horaEntrevista === "string" ? horaEntrevista.trim().slice(0, 5) : "";
+  const fechaHoraTexto = horaCorta
+    ? `${fechaTexto} a las ${horaCorta} hrs (Hora Chile)`
+    : fechaTexto;
 
   return `
     <!DOCTYPE html>
@@ -204,6 +220,8 @@ export function getTemplateCitacionEntrevista({
                 </td>
               </tr>
 
+              ${renderBannerModoDemo(modoDemoBanner)}
+
               <!-- Cuerpo del mensaje -->
               <tr>
                 <td style="padding:40px;">
@@ -224,7 +242,7 @@ export function getTemplateCitacionEntrevista({
                     Citación a entrevista psicolaboral
                   </h1>
                   <p style="margin:0 0 32px;font-size:14px;color:#64748b;text-align:center;line-height:1.6;">
-                    Estimado/a <strong>${nombre}</strong>, nos complace informarle que su postulación ha avanzado en el proceso de selección y ha sido citado/a a su entrevista psicolaboral.
+                    Estimado/a <strong>${nombre}</strong>, nos complace informarle que su entrevista psicolaboral para el cargo de <strong>${cargo || "Postulación AquaChile"}</strong> ha sido programada para el día <strong>${fechaTexto}</strong>${horaCorta ? ` a las <strong>${horaCorta} hrs</strong>` : ""}.
                   </p>
 
                   <!-- Resumen de la citación -->
@@ -236,7 +254,7 @@ export function getTemplateCitacionEntrevista({
                           Candidato / RUT
                         </p>
                         <p style="margin:4px 0 0;font-size:14px;font-weight:600;color:#0f172a;font-family:monospace;">
-                          ${rut}
+                          ${nombre}${rut ? ` · ${rut}` : ""}
                         </p>
                       </td>
                     </tr>
@@ -253,17 +271,17 @@ export function getTemplateCitacionEntrevista({
                     <tr>
                       <td style="padding:16px 20px;border-bottom:1px solid #e2e8f0;">
                         <p style="margin:0;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#94a3b8;">
-                          Fecha fijada para la entrevista
+                          Fecha y horario de la entrevista
                         </p>
                         <p style="margin:4px 0 0;font-size:15px;font-weight:700;color:#0369a1;">
-                          ${fechaTexto}
+                          ${fechaHoraTexto}
                         </p>
                       </td>
                     </tr>
                     <tr>
                       <td style="padding:16px 20px;border-bottom:1px solid #e2e8f0;">
                         <p style="margin:0;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#94a3b8;">
-                          Evaluador/a asignado/a
+                          Profesional evaluador/a asignado/a
                         </p>
                         <p style="margin:4px 0 0;font-size:14px;color:#1e293b;font-weight:600;">
                           ${psicologo || "Psicólogo/a del equipo de selección"}
@@ -283,18 +301,25 @@ export function getTemplateCitacionEntrevista({
                   </table>
 
                   <!-- Estado inicial -->
-                  <div style="text-align:center;margin-bottom:28px;">
+                  <div style="text-align:center;margin-bottom:24px;">
                     <span style="display:inline-block;background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;border-radius:999px;padding:5px 16px;font-size:12px;font-weight:600;">
-                      Estado: Citación de entrevista generada
+                      Estado: Citación de entrevista confirmada
                     </span>
                   </div>
 
-                  <p style="font-size:13px;color:#64748b;line-height:1.7;margin:0 0 16px;">
-                    Le solicitamos estar atento/a a su teléfono o correo electrónico, donde el/la profesional evaluador/a le compartirá el enlace de conexión telemática o la ubicación de las dependencias de AquaChile según corresponda.
-                  </p>
+                  ${
+                    googleCalendarUrl
+                      ? `<div style="text-align:center;margin-bottom:28px;">
+                          <a href="${googleCalendarUrl}" target="_blank" rel="noopener noreferrer"
+                            style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:12px 24px;border-radius:8px;">
+                            Agregar a Google Calendar
+                          </a>
+                        </div>`
+                      : ""
+                  }
 
-                  <p style="font-size:13px;color:#64748b;line-height:1.7;margin:0 0 24px;">
-                    En caso de requerir coordinar un ajuste de horario o ante cualquier consulta previa, por favor responda al profesional o contáctese oportunamente con el área de selección.
+                  <p style="font-size:13px;color:#64748b;line-height:1.7;margin:0 0 16px;">
+                    Adjuntamos la invitación de calendario (archivo <code>.ics</code>) para que pueda reservar el horario directamente en su agenda. El/la profesional evaluador/a le compartirá oportunamente el enlace de conexión o las indicaciones de ingreso.
                   </p>
 
                   <p style="font-size:12px;color:#94a3b8;line-height:1.6;margin:0;">
@@ -308,6 +333,144 @@ export function getTemplateCitacionEntrevista({
                 <td style="background:#f1f5f9;padding:20px 40px;border-top:1px solid #e2e8f0;">
                   <p style="margin:0;font-size:11px;color:#94a3b8;text-align:center;">
                     © ${anioActual} AquaChile S.A. — Puerto Montt, Chile.<br/>
+                    Dirección de Personas y Desarrollo Organizacional
+                  </p>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+}
+
+/**
+ * Plantilla de notificación de agenda para el profesional evaluador asignado - AquaChile
+ */
+export function getTemplateNotificacionEvaluador({
+  evaluadorNombre,
+  candidatoNombre,
+  candidatoRut,
+  candidatoCorreo,
+  candidatoTelefono,
+  cargo,
+  familia,
+  fechaEntrevista,
+  horaEntrevista,
+  googleCalendarUrl,
+  modoDemoBanner = ""
+}) {
+  const anioActual = new Date().getFullYear();
+  const fechaTexto = formatearFechaEntrevistaTexto(fechaEntrevista);
+  const horaCorta = typeof horaEntrevista === "string" ? horaEntrevista.trim().slice(0, 5) : "";
+  const fechaHoraTexto = horaCorta
+    ? `${fechaTexto} a las ${horaCorta} hrs (Hora Chile)`
+    : fechaTexto;
+
+  const contactoPartes = [candidatoRut, candidatoCorreo, candidatoTelefono].filter(Boolean);
+  const contactoTexto = contactoPartes.length > 0 ? contactoPartes.join(" · ") : "Sin contacto registrado";
+
+  return `
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>Nueva entrevista asignada — AquaChile</title>
+    </head>
+    <body style="margin:0;padding:0;background:#f8fafc;font-family:'Segoe UI',Arial,sans-serif;color:#1e293b;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:40px 0;">
+        <tr>
+          <td align="center">
+            <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+
+              <!-- Header institucional -->
+              <tr>
+                <td style="background:#0f172a;padding:28px 40px;">
+                  <p style="margin:0;font-size:20px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">
+                    AquaChile · Candidate Compass
+                  </p>
+                  <p style="margin:4px 0 0;font-size:12px;color:#94a3b8;">
+                    Notificación de Agenda de Evaluador
+                  </p>
+                </td>
+              </tr>
+
+              ${renderBannerModoDemo(modoDemoBanner)}
+
+              <!-- Cuerpo del mensaje -->
+              <tr>
+                <td style="padding:40px;">
+                  <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;text-align:center;color:#0f172a;">
+                    Nueva entrevista psicolaboral asignada
+                  </h1>
+                  <p style="margin:0 0 28px;font-size:14px;color:#64748b;text-align:center;line-height:1.6;">
+                    Hola <strong>${evaluadorNombre || "Evaluador/a"}</strong>, se te ha asignado una entrevista psicolaboral con el candidato <strong>${candidatoNombre}</strong> para el cargo <strong>${cargo || "Por definir"}</strong> el día <strong>${fechaTexto}</strong>${horaCorta ? ` a las <strong>${horaCorta} hrs</strong>` : ""}.
+                  </p>
+
+                  <!-- Ficha de agenda -->
+                  <table width="100%" cellpadding="0" cellspacing="0"
+                    style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-bottom:28px;">
+                    <tr>
+                      <td style="padding:16px 20px;border-bottom:1px solid #e2e8f0;">
+                        <p style="margin:0;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#94a3b8;">
+                          Candidato
+                        </p>
+                        <p style="margin:4px 0 0;font-size:14px;font-weight:600;color:#0f172a;">
+                          ${candidatoNombre}
+                        </p>
+                        <p style="margin:4px 0 0;font-size:12px;color:#475569;">
+                          ${contactoTexto}
+                        </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding:16px 20px;border-bottom:1px solid #e2e8f0;">
+                        <p style="margin:0;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#94a3b8;">
+                          Cargo / Área
+                        </p>
+                        <p style="margin:4px 0 0;font-size:14px;font-weight:600;color:#0f172a;">
+                          ${cargo || "Por definir"}${familia ? ` · ${familia}` : ""}
+                        </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding:16px 20px;">
+                        <p style="margin:0;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#94a3b8;">
+                          Fecha y bloque horario reservado
+                        </p>
+                        <p style="margin:4px 0 0;font-size:15px;font-weight:700;color:#0284c7;">
+                          ${fechaHoraTexto}
+                        </p>
+                      </td>
+                    </tr>
+                  </table>
+
+                  ${
+                    googleCalendarUrl
+                      ? `<div style="text-align:center;margin-bottom:24px;">
+                          <a href="${googleCalendarUrl}" target="_blank" rel="noopener noreferrer"
+                            style="display:inline-block;background:#0284c7;color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:12px 24px;border-radius:8px;">
+                            Agregar a Google Calendar
+                          </a>
+                        </div>`
+                      : ""
+                  }
+
+                  <p style="font-size:13px;color:#64748b;line-height:1.7;margin:0;">
+                    Se adjunta el archivo <code>.ics</code> con duración de 60 minutos para bloquear automáticamente este horario en tu calendario.
+                  </p>
+                </td>
+              </tr>
+
+              <!-- Footer -->
+              <tr>
+                <td style="background:#f1f5f9;padding:20px 40px;border-top:1px solid #e2e8f0;">
+                  <p style="margin:0;font-size:11px;color:#94a3b8;text-align:center;">
+                    © ${anioActual} AquaChile S.A. — Candidate Compass.<br/>
                     Dirección de Personas y Desarrollo Organizacional
                   </p>
                 </td>

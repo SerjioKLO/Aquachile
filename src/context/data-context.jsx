@@ -13,7 +13,9 @@ import {
   CARGOS_INICIALES,
   PSICOLOGOS,
   FAMILIAS as FAMILIAS_INICIALES,
-  evaluacionVacia
+  evaluacionVacia,
+  normalizarHoraCorta,
+  normalizarHoraPostgres
 } from "@/lib/domain";
 import {
   cargarCatalogoSupabase,
@@ -22,6 +24,7 @@ import {
   eliminarArchivosCurriculum
 } from "@/lib/supabase-db";
 import { api, toFrontendCandidato, toFrontendSolicitud } from "@/services/api";
+import { enviarCitacionEntrevista } from "@/services/resendService";
 import { toast } from "sonner";
 
 const DataContext = createContext(null);
@@ -67,6 +70,7 @@ export function DataProvider({ children }) {
   const [psicologos, setPsicologos] = useState(
     () => leerStorage(STORAGE_PSICOLOGOS, PSICOLOGOS)
   );
+  const [evaluadores, setEvaluadores] = useState([]);
   const [cargando, setCargando] = useState(false);
   const [backendConectado, setBackendConectado] = useState(null);
   const [supabaseConectado, setSupabaseConectado] = useState(false);
@@ -108,6 +112,13 @@ export function DataProvider({ children }) {
         if (catsDTO && catsDTO.evaluadores?.length > 0) {
           const evals = catsDTO.evaluadores.map((e) => e.nombreCompleto);
           setPsicologos(evals);
+          setEvaluadores(
+            catsDTO.evaluadores.map((e) => ({
+              id: e.id,
+              nombre: e.nombreCompleto,
+              correo: e.correo || ""
+            }))
+          );
           guardarStorage(STORAGE_PSICOLOGOS, evals);
         }
       } else {
@@ -127,6 +138,7 @@ export function DataProvider({ children }) {
           // 2. Cargar Evaluadores desde la tabla public.usuario
           const evals = await cargarEvaluadoresSupabase();
           if (evals?.length > 0) {
+            setEvaluadores(evals);
             const evalsNombres = evals.map((e) => e.nombre);
             setPsicologos(evalsNombres);
             guardarStorage(STORAGE_PSICOLOGOS, evalsNombres);
@@ -296,6 +308,18 @@ export function DataProvider({ children }) {
                 previa?.analisisIaFecha ||
                 null;
 
+              const fechaEnt =
+                res?.fecha_entrevista ||
+                previa?.fecha_entrevista ||
+                previa?.evaluacion?.fechaEntrevista ||
+                "";
+              const horaEnt = normalizarHoraCorta(
+                res?.hora_entrevista ||
+                  previa?.hora_entrevista ||
+                  previa?.evaluacion?.horaEntrevista ||
+                  ""
+              );
+
               return {
                 id: `s${s.id}`,
                 numericId: s.id,
@@ -314,6 +338,8 @@ export function DataProvider({ children }) {
                 fechaSolicitud: s.fecha_solicitud
                   ? s.fecha_solicitud.slice(0, 10)
                   : hoyISO(),
+                fecha_entrevista: fechaEnt,
+                hora_entrevista: horaEnt,
                 actualizada: s.fecha_solicitud
                   ? s.fecha_solicitud.slice(0, 10)
                   : hoyISO(),
@@ -327,16 +353,20 @@ export function DataProvider({ children }) {
                 analisisIaFecha: analisis_ia_fecha,
                 evaluacion: res
                   ? {
-                      fechaEntrevista: res.fecha_entrevista || "",
-                      horaEntrevista: res.hora_entrevista
-                        ? String(res.hora_entrevista).slice(0, 5)
-                        : "",
+                      fechaEntrevista: fechaEnt,
+                      horaEntrevista: horaEnt,
                       conclusiones: res.notas_clinicas || "",
                       dictamen: res.dictamen || "Pendiente",
                       preguntasUsadas: {},
                       notasPregunta: {}
                     }
-                  : previa?.evaluacion || evaluacionVacia()
+                  : previa?.evaluacion
+                    ? {
+                        ...previa.evaluacion,
+                        fechaEntrevista: fechaEnt,
+                        horaEntrevista: horaEnt
+                      }
+                    : evaluacionVacia()
               };
             });
 
@@ -646,13 +676,33 @@ export function DataProvider({ children }) {
         candAsociado?.analisisIaFecha ||
         null;
 
+      const fechaEntrevista = datos.fechaEntrevista || datos.fecha_entrevista || "";
+      const horaEntrevista = normalizarHoraCorta(
+        datos.horaEntrevista || datos.hora_entrevista || ""
+      );
+      const evaluadorMatch = evaluadores.find(
+        (e) =>
+          (datos.psicologoId && Number(e.id) === Number(datos.psicologoId)) ||
+          (datos.psicologo &&
+            e.nombre?.trim().toLowerCase() === datos.psicologo.trim().toLowerCase())
+      );
+      const evaluacionInicial = datos.evaluacion || {
+        ...evaluacionVacia(),
+        fechaEntrevista,
+        horaEntrevista
+      };
+
       const nueva = {
         ...datos,
         id: idTemp,
         codigo: datos.codigo || `SOL-${1001 + solicitudes.length + 10}`,
         estado: datos.estado || "Pendiente",
+        psicologoId: datos.psicologoId || evaluadorMatch?.id || null,
+        psicologoCorreo: datos.psicologoCorreo || evaluadorMatch?.correo || "",
+        fecha_entrevista: fechaEntrevista,
+        hora_entrevista: horaEntrevista,
         actualizada: hoyISO(),
-        evaluacion: datos.evaluacion || evaluacionVacia(),
+        evaluacion: evaluacionInicial,
         curriculum_path,
         curriculum_nombre,
         curriculumPath: curriculum_path,
@@ -693,17 +743,21 @@ export function DataProvider({ children }) {
             String(datos.candidatoId).replace(/\D/g, "")
           );
 
-          // Buscar evaluador_id en la tabla public.usuario
-          let evaluadorId = 2; // fallback evaluador
+          // Buscar evaluador_id y correo en la tabla public.usuario
+          let evaluadorId = nueva.psicologoId || 2;
+          let evaluadorCorreo = nueva.psicologoCorreo || "";
           if (datos.psicologo) {
             const { data: usuarioData } = await supabase
               .from("usuario")
-              .select("id")
+              .select("id, correo")
               .ilike("nombre_completo", datos.psicologo?.trim() || "")
               .maybeSingle();
 
             if (usuarioData?.id) {
               evaluadorId = usuarioData.id;
+            }
+            if (usuarioData?.correo) {
+              evaluadorCorreo = usuarioData.correo;
             }
           }
 
@@ -728,6 +782,24 @@ export function DataProvider({ children }) {
               .single();
 
             if (insSol?.id) {
+              if (fechaEntrevista || horaEntrevista) {
+                const { error: resErr } = await supabase
+                  .from("resultado_evaluacion")
+                  .upsert(
+                    {
+                      solicitud_id: insSol.id,
+                      fecha_entrevista: fechaEntrevista || hoyISO(),
+                      hora_entrevista: normalizarHoraPostgres(horaEntrevista),
+                      notas_clinicas: "",
+                      dictamen: "Pendiente"
+                    },
+                    { onConflict: "solicitud_id" }
+                  );
+                if (resErr) {
+                  console.warn("No se pudo guardar resultado_evaluacion inicial:", resErr);
+                }
+              }
+
               setSolicitudes((prev) => {
                 const act = prev.map((s) =>
                   s.id === idTemp
@@ -736,6 +808,10 @@ export function DataProvider({ children }) {
                         id: `s${insSol.id}`,
                         numericId: insSol.id,
                         codigo: `SOL-${insSol.id}`,
+                        psicologoId: evaluadorId || s.psicologoId,
+                        psicologoCorreo: evaluadorCorreo || s.psicologoCorreo,
+                        fecha_entrevista: fechaEntrevista,
+                        hora_entrevista: horaEntrevista,
                         curriculum_path: insSol.curriculum_path || s.curriculum_path,
                         curriculum_nombre: insSol.curriculum_nombre || s.curriculum_nombre,
                         curriculumPath: insSol.curriculum_path || s.curriculumPath,
@@ -746,7 +822,11 @@ export function DataProvider({ children }) {
                 guardarStorage(STORAGE_SOLICITUDES, act);
                 return act;
               });
-              return insSol;
+              return {
+                ...insSol,
+                psicologoId: evaluadorId,
+                psicologoCorreo: evaluadorCorreo
+              };
             }
           }
         } catch (err) {
@@ -755,7 +835,7 @@ export function DataProvider({ children }) {
       }
       return nueva;
     },
-    [solicitudes.length, backendConectado]
+    [solicitudes.length, backendConectado, candidatos, evaluadores]
   );
 
   const cambiarEstado = useCallback(
@@ -793,24 +873,40 @@ export function DataProvider({ children }) {
 
   const guardarEvaluacion = useCallback(
     async (id, evaluacion) => {
+      const fechaEntrevista = evaluacion.fechaEntrevista || "";
+      const horaEntrevista = normalizarHoraCorta(evaluacion.horaEntrevista || "");
+      const evaluacionNormalizada = {
+        ...evaluacion,
+        fechaEntrevista,
+        horaEntrevista
+      };
+
       setSolicitudes((prev) => {
         const actualizados = prev.map((s) =>
-          s.id === id ? { ...s, evaluacion, actualizada: hoyISO() } : s
+          s.id === id
+            ? {
+                ...s,
+                fecha_entrevista: fechaEntrevista,
+                hora_entrevista: horaEntrevista,
+                evaluacion: evaluacionNormalizada,
+                actualizada: hoyISO()
+              }
+            : s
         );
         guardarStorage(STORAGE_SOLICITUDES, actualizados);
         return actualizados;
       });
 
       if (backendConectado) {
-        await api.solicitudes.guardarEvaluacion(id, evaluacion);
+        await api.solicitudes.guardarEvaluacion(id, evaluacionNormalizada);
       } else {
         const numericSolId = Number(String(id).replace(/\D/g, ""));
         if (numericSolId) {
           const { error } = await supabase.from("resultado_evaluacion").upsert(
             {
               solicitud_id: numericSolId,
-              fecha_entrevista: evaluacion.fechaEntrevista || hoyISO(),
-              hora_entrevista: evaluacion.horaEntrevista || null,
+              fecha_entrevista: fechaEntrevista || hoyISO(),
+              hora_entrevista: normalizarHoraPostgres(horaEntrevista),
               notas_clinicas:
                 evaluacion.conclusiones || evaluacion.notasClinicas || "",
               dictamen: evaluacion.dictamen || "Pendiente"
@@ -823,87 +919,68 @@ export function DataProvider({ children }) {
         }
       }
 
-      if (evaluacion.fechaEntrevista && evaluacion.horaEntrevista) {
-        const numericSolId = Number(String(id).replace(/\D/g, ""));
+      if (fechaEntrevista && horaEntrevista) {
         const solicitud = solicitudes.find((item) => item.id === id);
         const candidato = candidatos.find(
           (item) => item.id === solicitud?.candidatoId
         );
 
-        if (!numericSolId) {
-          throw new Error("No se puede agendar una entrevista sin una solicitud guardada.");
-        }
+        let evaluadorCorreo =
+          solicitud?.psicologoCorreo ||
+          evaluadores.find(
+            (e) =>
+              (solicitud?.psicologoId && Number(e.id) === Number(solicitud.psicologoId)) ||
+              (solicitud?.psicologo &&
+                e.nombre?.trim().toLowerCase() === solicitud.psicologo.trim().toLowerCase())
+          )?.correo ||
+          "";
 
-        let evaluadorCorreo = solicitud?.psicologoCorreo;
         if (!evaluadorCorreo && solicitud?.psicologoId) {
-          const { data, error } = await supabase
+          const { data } = await supabase
             .from("usuario")
             .select("correo")
             .eq("id", solicitud.psicologoId)
             .maybeSingle();
-          if (error) {
-            throw new Error(`No se pudo obtener el correo del evaluador: ${error.message}`);
-          }
-          evaluadorCorreo = data?.correo;
+          evaluadorCorreo = data?.correo || "";
         }
         if (!evaluadorCorreo && solicitud?.psicologo) {
-          const { data, error } = await supabase
+          const { data } = await supabase
             .from("usuario")
             .select("correo")
             .ilike("nombre_completo", solicitud.psicologo.trim())
             .maybeSingle();
-          if (error) {
-            throw new Error(`No se pudo obtener el correo del evaluador: ${error.message}`);
-          }
-          evaluadorCorreo = data?.correo;
-        }
-        if (!evaluadorCorreo) {
-          throw new Error("La solicitud no tiene un correo válido para el evaluador asignado.");
+          evaluadorCorreo = data?.correo || "";
         }
 
-        const { data, error } = await supabase.functions.invoke(
-          "crear-evento-entrevista",
-          {
-            body: {
-              solicitudId: numericSolId,
-              fecha: evaluacion.fechaEntrevista,
-              hora: evaluacion.horaEntrevista,
-              evaluadorCorreo,
-              evaluadorNombre: solicitud?.psicologo || "Evaluador",
-              candidatoNombre: candidato?.nombre || "Candidato",
-              cargo: solicitud?.cargo || ""
+        if (candidato?.correo || evaluadorCorreo) {
+          await enviarCitacionEntrevista({
+            nombre: candidato?.nombre || "Candidato",
+            rut: candidato?.rut || "",
+            correo: candidato?.correo || "",
+            cargo: solicitud?.cargo || "",
+            familia: solicitud?.familia || "",
+            psicologo: solicitud?.psicologo || "Evaluador",
+            evaluadorNombre: solicitud?.psicologo || "Evaluador",
+            evaluadorCorreo,
+            fecha_entrevista: fechaEntrevista,
+            hora_entrevista: horaEntrevista,
+            fechaEntrevista,
+            horaEntrevista,
+            candidato: {
+              nombre: candidato?.nombre || "Candidato",
+              rut: candidato?.rut || "",
+              correo: candidato?.correo || "",
+              telefono: candidato?.telefono || ""
+            },
+            evaluador: {
+              nombre: solicitud?.psicologo || "Evaluador",
+              correo: evaluadorCorreo
             }
-          }
-        );
-        if (error || data?.error) {
-          const detalle = error?.message || data?.error || "Error desconocido";
-          throw new Error(
-            `La evaluación se guardó, pero no se pudo enviar la invitación de Calendar: ${detalle}`
-          );
-        }
-      } else {
-        const numericSolId = Number(String(id).replace(/\D/g, ""));
-        const solicitud = solicitudes.find((item) => item.id === id);
-        const teniaEntrevistaAgendada = Boolean(
-          solicitud?.evaluacion?.fechaEntrevista &&
-            solicitud?.evaluacion?.horaEntrevista
-        );
-
-        if (numericSolId && teniaEntrevistaAgendada) {
-          const { data, error } = await supabase.functions.invoke(
-            "crear-evento-entrevista",
-            { body: { solicitudId: numericSolId, cancelar: true } }
-          );
-          if (error || data?.error) {
-            const detalle = error?.message || data?.error || "Error desconocido";
-            throw new Error(
-              `La evaluación se guardó, pero no se pudo cancelar la invitación de Calendar: ${detalle}`
-            );
-          }
+          });
         }
       }
     },
-    [backendConectado, solicitudes, candidatos]
+    [backendConectado, solicitudes, candidatos, evaluadores]
   );
 
   const restablecerDatosPrueba = useCallback(() => {
@@ -1058,6 +1135,7 @@ export function DataProvider({ children }) {
       cargos,
       familias,
       psicologos,
+      evaluadores,
       cargando,
       backendConectado,
       supabaseConectado,
@@ -1080,6 +1158,7 @@ export function DataProvider({ children }) {
       cargos,
       familias,
       psicologos,
+      evaluadores,
       cargando,
       backendConectado,
       supabaseConectado,

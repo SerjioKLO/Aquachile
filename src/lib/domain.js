@@ -58,6 +58,89 @@ export const FAMILIAS = [
 ];
 export const ESTADOS = ["Pendiente", "En proceso", "Completada", "Cancelada"];
 export const DICTAMENES = ["Recomendado", "Con observaciones", "No recomendado"];
+export const BLOQUES_HORARIOS = [
+  "09:00",
+  "10:00",
+  "11:00",
+  "12:00",
+  "14:30",
+  "15:30",
+  "16:30",
+  "17:30"
+];
+
+/**
+ * Normaliza una hora ("09:00:00" o "09:00") al formato corto "HH:mm".
+ */
+export function normalizarHoraCorta(hora) {
+  if (!hora || typeof hora !== "string") return "";
+  const limpia = hora.trim();
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d/.test(limpia)) return "";
+  return limpia.slice(0, 5);
+}
+
+/**
+ * Normaliza una hora ("09:00" o "09:00:00") al formato PostgreSQL time "HH:mm:00".
+ */
+export function normalizarHoraPostgres(hora) {
+  const corta = normalizarHoraCorta(hora);
+  return corta ? `${corta}:00` : null;
+}
+
+/**
+ * Calcula los bloques horarios ocupados en memoria para un evaluador y fecha dados,
+ * ignorando solicitudes canceladas y opcionalmente la solicitud actual en edición.
+ */
+export function obtenerHorasOcupadasLocal(
+  solicitudes = [],
+  { fechaEntrevista, evaluadorId = null, evaluadorNombre = "", excluirSolicitudId = null } = {}
+) {
+  if (!fechaEntrevista) return new Set();
+
+  const nombreNormalizado = String(evaluadorNombre || "")
+    .trim()
+    .toLowerCase();
+  const excluirStr = excluirSolicitudId != null ? String(excluirSolicitudId) : "";
+  const excluirNum = excluirStr ? Number(excluirStr.replace(/\D/g, "")) : NaN;
+
+  const ocupadas = new Set();
+
+  for (const s of solicitudes) {
+    if (!s || s.estado === "Cancelada") continue;
+
+    if (excluirStr) {
+      const sIdStr = String(s.id ?? "");
+      const sNum = s.numericId != null ? Number(s.numericId) : Number(sIdStr.replace(/\D/g, ""));
+      if (sIdStr === excluirStr || (!Number.isNaN(excluirNum) && excluirNum > 0 && sNum === excluirNum)) {
+        continue;
+      }
+    }
+
+    const fechaSol = s.fecha_entrevista || s.evaluacion?.fechaEntrevista || "";
+    if (fechaSol !== fechaEntrevista) continue;
+
+    const solEvalId = s.psicologoId ?? s.evaluador_id ?? null;
+    const solEvalNombre = String(s.psicologo || "")
+      .trim()
+      .toLowerCase();
+
+    let coincideEvaluador = false;
+    if (evaluadorId != null && solEvalId != null) {
+      coincideEvaluador = Number(solEvalId) === Number(evaluadorId);
+    } else if (nombreNormalizado && solEvalNombre) {
+      coincideEvaluador = solEvalNombre === nombreNormalizado;
+    }
+
+    if (!coincideEvaluador) continue;
+
+    const horaCorta = normalizarHoraCorta(s.hora_entrevista || s.evaluacion?.horaEntrevista);
+    if (horaCorta) {
+      ocupadas.add(horaCorta);
+    }
+  }
+
+  return ocupadas;
+}
 export const CARGOS_INICIALES = [
   {
     id: "cg1",

@@ -34,12 +34,14 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { EstadoBadge, DictamenBadge } from "@/components/estado-badge";
+import { HorarioSelector } from "@/components/horario-selector";
 import {
   DICTAMENES,
   ESTADOS,
   PREGUNTAS_POR_FAMILIA,
   evaluacionVacia,
-  formatearFecha
+  formatearFecha,
+  normalizarHoraCorta
 } from "@/lib/domain";
 import { obtenerUrlCurriculum, analizarCurriculumConIA } from "@/lib/supabase-db";
 import { toast } from "sonner";
@@ -83,12 +85,34 @@ export function DetalleSolicitudPage() {
     solicitud?.analisis_ia_fecha ||
     solicitud?.analisisIaFecha;
 
-  const [form, setForm] = useState(solicitud?.evaluacion ?? evaluacionVacia());
+  const evaluacionInicial = solicitud
+    ? {
+        ...evaluacionVacia(),
+        ...solicitud.evaluacion,
+        fechaEntrevista:
+          solicitud.fecha_entrevista || solicitud.evaluacion?.fechaEntrevista || "",
+        horaEntrevista: normalizarHoraCorta(
+          solicitud.hora_entrevista || solicitud.evaluacion?.horaEntrevista || ""
+        )
+      }
+    : evaluacionVacia();
+
+  const [form, setForm] = useState(evaluacionInicial);
   const [cargandoCv, setCargandoCv] = useState(false);
   const [analizandoIa, setAnalizandoIa] = useState(false);
 
   useEffect(() => {
-    if (solicitud) setForm(solicitud.evaluacion);
+    if (solicitud) {
+      setForm({
+        ...evaluacionVacia(),
+        ...solicitud.evaluacion,
+        fechaEntrevista:
+          solicitud.fecha_entrevista || solicitud.evaluacion?.fechaEntrevista || "",
+        horaEntrevista: normalizarHoraCorta(
+          solicitud.hora_entrevista || solicitud.evaluacion?.horaEntrevista || ""
+        )
+      });
+    }
   }, [solicitud?.id]);
 
   async function handleDescargarCv() {
@@ -236,10 +260,28 @@ export function DetalleSolicitudPage() {
             </p>
           </div>
         </div>
-        <div className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-4">
+        <div className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-5">
           <Dato t="Cargo evaluado" v={solicitud.cargo} />
           <Dato t="Familia de cargo" v={solicitud.familia} />
           <Dato t="Psicólogo evaluador" v={solicitud.psicologo} />
+          <Dato
+            t="Entrevista agendada"
+            v={
+              solicitud.fecha_entrevista || solicitud.evaluacion?.fechaEntrevista
+                ? `${formatearFecha(
+                    solicitud.fecha_entrevista || solicitud.evaluacion?.fechaEntrevista
+                  )}${
+                    normalizarHoraCorta(
+                      solicitud.hora_entrevista || solicitud.evaluacion?.horaEntrevista
+                    )
+                      ? ` · ${normalizarHoraCorta(
+                          solicitud.hora_entrevista || solicitud.evaluacion?.horaEntrevista
+                        )}`
+                      : ""
+                  }`
+                : "Por agendar"
+            }
+          />
           <div>
             <p className="text-xs text-muted-foreground">Dictamen</p>
             <div className="mt-1">
@@ -579,16 +621,16 @@ export function DetalleSolicitudPage() {
                 onChange={(e) => setForm({ ...form, fechaEntrevista: e.target.value })}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="horaEntrevista">Hora de entrevista</Label>
-              <Input
-                id="horaEntrevista"
-                type="time"
-                disabled={!editable}
-                value={form.horaEntrevista || ""}
-                onChange={(e) => setForm({ ...form, horaEntrevista: e.target.value })}
-              />
-            </div>
+            <HorarioSelector
+              fechaEntrevista={form.fechaEntrevista}
+              evaluadorId={solicitud.psicologoId || null}
+              evaluadorNombre={solicitud.psicologo}
+              excluirSolicitudId={solicitud.id}
+              solicitudes={solicitudes}
+              value={form.horaEntrevista || ""}
+              onChange={(hora) => setForm((prev) => ({ ...prev, horaEntrevista: hora }))}
+              disabled={!editable}
+            />
             <div className="space-y-1.5">
               <Label htmlFor="conclusiones">Conclusiones</Label>
               <Textarea

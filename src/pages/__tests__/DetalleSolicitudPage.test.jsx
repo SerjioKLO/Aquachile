@@ -10,6 +10,7 @@ import { toast } from "sonner";
 vi.mock("@/lib/supabase-db", () => ({
   obtenerUrlCurriculum: vi.fn(),
   analizarCurriculumConIA: vi.fn(),
+  obtenerHorasOcupadasSupabase: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("@/context/data-context", () => ({
@@ -84,7 +85,72 @@ describe("DetalleSolicitudPage.jsx - Evaluación y Reglas de Negocio", () => {
     expect(screen.getByText(/Batería para la familia Tecnología \/ IT/i)).toBeInTheDocument();
   });
 
-  it("debe permitir ingresar la hora de entrevista", () => {
+  it("debe permitir seleccionar bloques horarios disponibles y bloquear los ocupados para el mismo evaluador", () => {
+    useDatos.mockReturnValue({
+      solicitudes: [
+        {
+          id: "s10",
+          codigo: "SOL-010",
+          candidatoId: "c1",
+          cargo: "Desarrollador Backend",
+          familia: "Tecnología / IT",
+          psicologo: "Ps. Andrés Miranda",
+          psicologoId: 2,
+          estado: "En proceso",
+          actualizada: "2026-11-01",
+          fecha_entrevista: "2026-11-01",
+          hora_entrevista: "09:00",
+          evaluacion: {
+            fechaEntrevista: "2026-11-01",
+            horaEntrevista: "09:00",
+            conclusiones: "",
+            dictamen: "",
+            preguntasUsadas: {},
+            notasPregunta: {},
+          },
+        },
+        {
+          id: "s11",
+          codigo: "SOL-011",
+          candidatoId: "c1",
+          cargo: "Analista",
+          familia: "Tecnología / IT",
+          psicologo: "Ps. Andrés Miranda",
+          psicologoId: 2,
+          estado: "Pendiente",
+          actualizada: "2026-11-01",
+          fecha_entrevista: "2026-11-01",
+          hora_entrevista: "10:00:00",
+          evaluacion: {
+            fechaEntrevista: "2026-11-01",
+            horaEntrevista: "10:00",
+          },
+        },
+        {
+          id: "s12",
+          codigo: "SOL-012",
+          candidatoId: "c1",
+          cargo: "Soporte",
+          familia: "Tecnología / IT",
+          psicologo: "Ps. Andrés Miranda",
+          psicologoId: 2,
+          estado: "Cancelada",
+          actualizada: "2026-11-01",
+          fecha_entrevista: "2026-11-01",
+          hora_entrevista: "11:00:00",
+          evaluacion: {
+            fechaEntrevista: "2026-11-01",
+            horaEntrevista: "11:00",
+          },
+        },
+      ],
+      candidatos: [
+        { id: "c1", nombre: "Ignacio Soto", rut: "17.654.321-0", correo: "ignacio@aquachile.cl" },
+      ],
+      cambiarEstado: mockCambiarEstado,
+      guardarEvaluacion: mockGuardarEvaluacion,
+    });
+
     render(
       <MemoryRouter initialEntries={["/solicitudes/s10"]}>
         <Routes>
@@ -93,7 +159,19 @@ describe("DetalleSolicitudPage.jsx - Evaluación y Reglas de Negocio", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByLabelText("Hora de entrevista")).toHaveAttribute("type", "time");
+    // El bloque propio (09:00) sigue habilitado y seleccionado al reprogramar
+    expect(screen.getByRole("button", { name: /09:00/i })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: /09:00/i })).toHaveAttribute("aria-pressed", "true");
+
+    // El bloque tomado por otra solicitud activa (10:00) aparece deshabilitado como Ocupado
+    const btn1000 = screen.getByRole("button", { name: /10:00/i });
+    expect(btn1000).toBeDisabled();
+    expect(btn1000).toHaveTextContent("Ocupado");
+
+    // El bloque de la solicitud Cancelada (11:00) está liberado y disponible
+    const btn1100 = screen.getByRole("button", { name: /11:00/i });
+    expect(btn1100).not.toBeDisabled();
+    expect(btn1100).toHaveTextContent("Disponible");
   });
 
   it("debe impedir avanzar a 'Completada' si no se han completado conclusiones y dictamen", () => {

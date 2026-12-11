@@ -91,13 +91,14 @@ describe("data-context.jsx - DataProvider y useDatos", () => {
     expect(result.current.familias.length).toBeGreaterThan(0);
   });
 
-  it("guardarEvaluacion() debe solicitar una invitación cuando hay fecha y hora", async () => {
+  it("guardarEvaluacion() debe enviar citación vía enviar-confirmacion con fecha_entrevista y hora_entrevista", async () => {
     localStorage.setItem(
       "aquachile_solicitudes_v4",
       JSON.stringify([
         {
           id: "s10",
           candidatoId: "c1",
+          cargo: "Analista de Datos",
           psicologo: "Ps. Andrés Miranda",
           psicologoCorreo: "andres@example.com",
           evaluacion: {},
@@ -106,7 +107,14 @@ describe("data-context.jsx - DataProvider y useDatos", () => {
     );
     localStorage.setItem(
       "aquachile_candidatos_v4",
-      JSON.stringify([{ id: "c1", nombre: "Candidato de prueba" }])
+      JSON.stringify([
+        {
+          id: "c1",
+          nombre: "Candidato de prueba",
+          rut: "18.234.567-8",
+          correo: "candidato@example.com",
+        },
+      ])
     );
 
     const { result } = renderHook(() => useDatos(), { wrapper: DataProvider });
@@ -114,27 +122,37 @@ describe("data-context.jsx - DataProvider y useDatos", () => {
     await act(async () => {
       await result.current.guardarEvaluacion("s10", {
         fechaEntrevista: "2026-12-10",
-        horaEntrevista: "09:30",
+        horaEntrevista: "09:00",
         conclusiones: "",
         dictamen: "",
       });
     });
 
+    expect(result.current.solicitudes[0].fecha_entrevista).toBe("2026-12-10");
+    expect(result.current.solicitudes[0].hora_entrevista).toBe("09:00");
+
     expect(supabase.functions.invoke).toHaveBeenCalledWith(
-      "crear-evento-entrevista",
+      "enviar-confirmacion",
       {
         body: expect.objectContaining({
-          solicitudId: 10,
-          fecha: "2026-12-10",
-          hora: "09:30",
-          evaluadorCorreo: "andres@example.com",
-          candidatoNombre: "Candidato de prueba",
+          tipo: "citacion",
+          fecha_entrevista: "2026-12-10",
+          hora_entrevista: "09:00",
+          cargo: "Analista de Datos",
+          candidato: expect.objectContaining({
+            nombre: "Candidato de prueba",
+            correo: "candidato@example.com",
+          }),
+          evaluador: expect.objectContaining({
+            nombre: "Ps. Andrés Miranda",
+            correo: "andres@example.com",
+          }),
         }),
       }
     );
   });
 
-  it("guardarEvaluacion() debe cancelar la invitación si se quita la fecha u hora", async () => {
+  it("guardarEvaluacion() debe limpiar fecha_entrevista y hora_entrevista cuando se quitan", async () => {
     localStorage.setItem(
       "aquachile_solicitudes_v4",
       JSON.stringify([
@@ -142,9 +160,11 @@ describe("data-context.jsx - DataProvider y useDatos", () => {
           id: "s10",
           candidatoId: "c1",
           psicologo: "Ps. Andrés Miranda",
+          fecha_entrevista: "2026-12-10",
+          hora_entrevista: "09:00",
           evaluacion: {
             fechaEntrevista: "2026-12-10",
-            horaEntrevista: "09:30",
+            horaEntrevista: "09:00",
           },
         },
       ])
@@ -161,10 +181,9 @@ describe("data-context.jsx - DataProvider y useDatos", () => {
       });
     });
 
-    expect(supabase.functions.invoke).toHaveBeenCalledWith(
-      "crear-evento-entrevista",
-      { body: { solicitudId: 10, cancelar: true } }
-    );
+    expect(result.current.solicitudes[0].fecha_entrevista).toBe("");
+    expect(result.current.solicitudes[0].hora_entrevista).toBe("");
+    expect(supabase.functions.invoke).not.toHaveBeenCalled();
   });
 
   it("guardarCandidato() debe agregar un nuevo candidato a la lista y persistir en localStorage", async () => {

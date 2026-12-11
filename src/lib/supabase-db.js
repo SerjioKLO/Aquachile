@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { CARGOS_POR_FAMILIA, FAMILIAS as FAMILIAS_FALLBACK } from "@/data/cargos";
+import { normalizarHoraCorta } from "@/lib/domain";
 
 /**
  * Carga el catálogo completo de familias y cargos desde Supabase.
@@ -402,6 +403,83 @@ export async function subirCurriculumADrive(archivo, nombreCompleto, rut) {
   }
 
   return data;
+}
+
+/**
+ * Consulta en Supabase los bloques horarios ya ocupados ("HH:mm") para un evaluador
+ * en una fecha determinada, excluyendo solicitudes en estado 'Cancelada' y
+ * opcionalmente la solicitud que se está reprogramando.
+ */
+export async function obtenerHorasOcupadasSupabase({
+  evaluadorId = null,
+  evaluadorNombre = "",
+  fechaEntrevista,
+  excluirSolicitudId = null
+}) {
+  if (!fechaEntrevista) return [];
+
+  try {
+    let resolvedEvaluadorId = evaluadorId;
+    if (!resolvedEvaluadorId && evaluadorNombre?.trim()) {
+      const { data: usuarioData } = await supabase
+        .from("usuario")
+        .select("id")
+        .ilike("nombre_completo", evaluadorNombre.trim())
+        .maybeSingle();
+      if (usuarioData?.id) {
+        resolvedEvaluadorId = usuarioData.id;
+      }
+    }
+
+    if (!resolvedEvaluadorId) return [];
+
+    const excluirNum =
+      excluirSolicitudId != null
+        ? Number(String(excluirSolicitudId).replace(/\D/g, ""))
+        : NaN;
+
+    const { data, error } = await supabase
+      .from("solicitud_evaluacion")
+      .select(`
+        id,
+        evaluador_id,
+        estado,
+        resultado_evaluacion (
+          fecha_entrevista,
+          hora_entrevista
+        )
+      `)
+      .eq("evaluador_id", resolvedEvaluadorId)
+      .neq("estado", "Cancelada");
+
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
+
+    const ocupadas = new Set();
+    for (const row of data) {
+      if (row.estado === "Cancelada") continue;
+      if (!Number.isNaN(excluirNum) && excluirNum > 0 && Number(row.id) === excluirNum) {
+        continue;
+      }
+
+      const res = Array.isArray(row.resultado_evaluacion)
+        ? row.resultado_evaluacion[0]
+        : row.resultado_evaluacion;
+
+      if (!res || res.fecha_entrevista !== fechaEntrevista) continue;
+
+      const horaCorta = normalizarHoraCorta(res.hora_entrevista);
+      if (horaCorta) {
+        ocupadas.add(horaCorta);
+      }
+    }
+
+    return Array.from(ocupadas);
+  } catch (err) {
+    console.warn("No se pudo consultar disponibilidad horaria en Supabase:", err);
+    return [];
+  }
 }
 
 

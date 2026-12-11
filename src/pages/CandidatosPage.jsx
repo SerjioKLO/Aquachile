@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, UserPlus, Pencil, Trash2, Eye, ArrowRight } from "lucide-react";
+import { Search, UserPlus, Pencil, Trash2, Eye, MoreHorizontal } from "lucide-react";
 import { useDatos } from "@/context/data-context";
 import { useAuth } from "@/context/auth-context";
 import { Card } from "@/components/ui/card";
@@ -28,6 +28,13 @@ import {
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import { CandidatoDialog } from "@/components/candidato-dialog";
 import { ConfirmarEliminarCandidatoDialog } from "@/components/ConfirmarEliminarCandidatoDialog";
 import { FAMILIAS, formatearFecha } from "@/lib/domain";
@@ -114,72 +121,94 @@ export function CandidatosPage() {
         </div>
       </Card>
 
-      <Card className="mt-4 p-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>RUT</TableHead>
-              <TableHead>Nombre</TableHead>
-              <TableHead>Correo</TableHead>
-              <TableHead>Teléfono</TableHead>
-              <TableHead>Cargo</TableHead>
-              <TableHead>Familia</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtrados.map((c) => <TableRow key={c.id}>
-                <TableCell className="tabular-nums">{c.rut}</TableCell>
-                <TableCell className="font-medium">{c.nombre}</TableCell>
-                <TableCell className="text-muted-foreground">{c.correo}</TableCell>
-                <TableCell className="tabular-nums text-muted-foreground">{c.telefono}</TableCell>
-                <TableCell>{c.cargo}</TableCell>
-                <TableCell className="text-muted-foreground">{c.familia}</TableCell>
-                <TableCell className="text-right">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      asChild
-                      className="h-8 gap-1.5 text-xs font-medium"
-                    >
-                      <Link to={`/candidatos/${c.id}`}>
-                        <Eye className="size-3.5" />
-                        <span>Ver ficha / Evaluar</span>
-                        <ArrowRight className="size-3.5" />
-                      </Link>
-                    </Button>
-                    {puede("editar_candidatos") && <>
+      <Card className="mt-4 p-0 overflow-hidden">
+        <div
+          className="w-full overflow-x-auto"
+          role="region"
+          aria-label="Tabla de candidatos"
+          tabIndex={0}
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="whitespace-nowrap min-w-[115px]">RUT</TableHead>
+                <TableHead className="whitespace-nowrap">Nombre</TableHead>
+                <TableHead className="whitespace-nowrap">Correo</TableHead>
+                <TableHead className="whitespace-nowrap min-w-[135px]">Teléfono</TableHead>
+                <TableHead className="whitespace-nowrap">Cargo</TableHead>
+                <TableHead className="whitespace-nowrap">Familia</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtrados.map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell className="whitespace-nowrap min-w-[115px] tabular-nums">
+                    {c.rut}
+                  </TableCell>
+                  <TableCell className="font-medium">{c.nombre}</TableCell>
+                  <TableCell className="text-muted-foreground">{c.correo}</TableCell>
+                  <TableCell className="whitespace-nowrap min-w-[135px] tabular-nums text-muted-foreground">
+                    {c.telefono}
+                  </TableCell>
+                  <TableCell>{c.cargo}</TableCell>
+                  <TableCell className="text-muted-foreground">{c.familia}</TableCell>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label="Editar"
-                          onClick={() => {
-                            setEditar(c);
-                            setAbrir(true);
-                          }}
+                          aria-label="Acciones del candidato"
+                          className="h-8 w-8"
                         >
-                          <Pencil className="size-4" />
+                          <MoreHorizontal className="size-4" aria-hidden="true" />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Eliminar"
-                          onClick={() => setCandidatoAEliminar(c)}
-                        >
-                          <Trash2 className="size-4 text-destructive" />
-                        </Button>
-                      </>}
-                  </div>
-                </TableCell>
-              </TableRow>)}
-            {filtrados.length === 0 && <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                  No se encontraron candidatos con los criterios de búsqueda.
-                </TableCell>
-              </TableRow>}
-          </TableBody>
-        </Table>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem asChild className="cursor-pointer">
+                          <Link to={`/candidatos/${c.id}`}>
+                            <Eye className="size-4" aria-hidden="true" />
+                            <span>Ver ficha / Evaluar</span>
+                          </Link>
+                        </DropdownMenuItem>
+                        {puede("editar_candidatos") && (
+                          <>
+                            <DropdownMenuItem
+                              className="cursor-pointer"
+                              onSelect={() => {
+                                setEditar(c);
+                                setAbrir(true);
+                              }}
+                            >
+                              <Pencil className="size-4" aria-hidden="true" />
+                              <span>Editar candidato</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="cursor-pointer text-red-600 focus:text-red-600"
+                              onSelect={() => setCandidatoAEliminar(c)}
+                            >
+                              <Trash2 className="size-4" aria-hidden="true" />
+                              <span>Eliminar candidato</span>
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {filtrados.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                    No se encontraron candidatos con los criterios de búsqueda.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </Card>
 
       <CandidatoDialog open={abrir} onOpenChange={setAbrir} candidato={editar} />

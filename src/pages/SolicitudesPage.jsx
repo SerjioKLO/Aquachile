@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { EstadoBadge, DictamenBadge } from "@/components/estado-badge";
 import { SolicitudDialog } from "@/components/solicitud-dialog";
-import { ESTADOS, FAMILIAS, formatearFecha } from "@/lib/domain";
+import { ESTADOS, FAMILIAS, formatearFecha, normalizarHoraCorta } from "@/lib/domain";
 export function SolicitudesPage() {
   const { solicitudes, candidatos, nombreCandidato } = useDatos();
   const { puede } = useAuth();
@@ -182,66 +182,96 @@ export function SolicitudesPage() {
       {
     /* Tabla de Resultados */
   }
-      <Card className="mt-4 p-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Código</TableHead>
-              <TableHead>Candidato</TableHead>
-              <TableHead>Cargo</TableHead>
-              <TableHead>Familia</TableHead>
-              <TableHead>Evaluador Asignado</TableHead>
-              <TableHead>Fecha Solicitud</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead>Dictamen</TableHead>
-              <TableHead className="text-right">Detalle</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtradas.map((s) => <TableRow key={s.id}>
-                <TableCell className="font-medium font-mono text-xs">{s.codigo}</TableCell>
-                <TableCell className="font-medium">{nombreCandidato(s.candidatoId)}</TableCell>
-                <TableCell className="text-muted-foreground">{s.cargo}</TableCell>
-                <TableCell className="text-muted-foreground">{s.familia}</TableCell>
-                <TableCell className="text-muted-foreground">{s.psicologo}</TableCell>
-                <TableCell className="tabular-nums">{formatearFecha(s.fechaSolicitud)}</TableCell>
-                <TableCell>
-                  <EstadoBadge estado={s.estado} />
-                </TableCell>
-                <TableCell>
-                  <DictamenBadge dictamen={s.evaluacion.dictamen} />
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button asChild variant="ghost" size="sm">
-                    <Link to={`/solicitudes/${s.id}`}>
-                      Abrir
-                      <ArrowRight className="size-4" />
-                    </Link>
-                  </Button>
-                </TableCell>
-              </TableRow>)}
-            {filtradas.length === 0 && <TableRow>
-                <TableCell colSpan={9} className="py-12 text-center text-muted-foreground">
-                  <p className="font-medium">
-                    No se encontraron solicitudes con los filtros aplicados.
-                  </p>
-                  <p className="mt-1 text-xs">
-                    Pruebe cambiando o limpiando los criterios de búsqueda (candidato, cargo,
-                    estado, familia o fechas).
-                  </p>
-                  {tieneFiltrosActivos && <Button
-    variant="outline"
-    size="sm"
-    className="mt-3 gap-2"
-    onClick={limpiarFiltros}
-  >
-                      <FilterX className="size-4" />
-                      Restablecer todos los filtros
-                    </Button>}
-                </TableCell>
-              </TableRow>}
-          </TableBody>
-        </Table>
+      <Card className="mt-4 p-0 overflow-hidden">
+        <div className="w-full overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="whitespace-nowrap">Código</TableHead>
+                <TableHead className="whitespace-nowrap">Candidato</TableHead>
+                <TableHead className="whitespace-nowrap">Cargo</TableHead>
+                <TableHead className="whitespace-nowrap">Familia</TableHead>
+                <TableHead className="whitespace-nowrap">Evaluador Asignado</TableHead>
+                <TableHead className="whitespace-nowrap">Entrevista</TableHead>
+                <TableHead className="whitespace-nowrap">Fecha Solicitud</TableHead>
+                <TableHead className="whitespace-nowrap">Estado</TableHead>
+                <TableHead className="whitespace-nowrap">Dictamen</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Detalle</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtradas.map((s) => {
+                const fechaEntrevista = s.fecha_entrevista || s.evaluacion?.fechaEntrevista || "";
+                const horaEntrevista = normalizarHoraCorta(
+                  s.hora_entrevista || s.evaluacion?.horaEntrevista || ""
+                );
+
+                return (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-medium font-mono text-xs whitespace-nowrap">
+                      {s.codigo}
+                    </TableCell>
+                    <TableCell className="font-medium">{nombreCandidato(s.candidatoId)}</TableCell>
+                    <TableCell className="text-muted-foreground">{s.cargo}</TableCell>
+                    <TableCell className="text-muted-foreground">{s.familia}</TableCell>
+                    <TableCell className="text-muted-foreground">{s.psicologo}</TableCell>
+                    <TableCell className="tabular-nums whitespace-nowrap text-xs">
+                      {fechaEntrevista ? (
+                        <span>
+                          {formatearFecha(fechaEntrevista)}
+                          {horaEntrevista ? ` · ${horaEntrevista}` : ""}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">Por agendar</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="tabular-nums whitespace-nowrap">
+                      {formatearFecha(s.fechaSolicitud)}
+                    </TableCell>
+                    <TableCell>
+                      <EstadoBadge estado={s.estado} />
+                    </TableCell>
+                    <TableCell>
+                      <DictamenBadge dictamen={s.evaluacion.dictamen} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button asChild variant="ghost" size="sm">
+                        <Link to={`/solicitudes/${s.id}`}>
+                          Abrir
+                          <ArrowRight className="size-4" />
+                        </Link>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+              {filtradas.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={10} className="py-12 text-center text-muted-foreground">
+                    <p className="font-medium">
+                      No se encontraron solicitudes con los filtros aplicados.
+                    </p>
+                    <p className="mt-1 text-xs">
+                      Pruebe cambiando o limpiando los criterios de búsqueda (candidato, cargo,
+                      estado, familia o fechas).
+                    </p>
+                    {tieneFiltrosActivos && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-3 gap-2"
+                        onClick={limpiarFiltros}
+                      >
+                        <FilterX className="size-4" />
+                        Restablecer todos los filtros
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </Card>
 
       <SolicitudDialog open={abrir} onOpenChange={setAbrir} />

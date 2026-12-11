@@ -26,6 +26,7 @@ import {
 import { EstadoBadge, DictamenBadge } from "@/components/estado-badge";
 import { CandidatoDialog } from "@/components/candidato-dialog";
 import { SolicitudDialog } from "@/components/solicitud-dialog";
+import { DashboardCharts } from "@/components/dashboard-charts";
 import { formatearFecha } from "@/lib/domain";
 export function PanelPage() {
   const { candidatos, solicitudes, nombreCandidato } = useDatos();
@@ -41,12 +42,6 @@ export function PanelPage() {
     (s) => s.estado === "Completada" || s.estado === "Finalizada"
   ).length;
   const canceladas = solicitudes.filter((s) => s.estado === "Cancelada").length;
-
-  const totalSolicitudes = solicitudes.length || 1;
-  const pctPendientes = Math.round((pendientes / totalSolicitudes) * 100);
-  const pctProceso = Math.round((enProceso / totalSolicitudes) * 100);
-  const pctCompletadas = Math.round((completadas / totalSolicitudes) * 100);
-  const pctCanceladas = Math.round((canceladas / totalSolicitudes) * 100);
 
   const kpis = useMemo(
     () => [
@@ -149,72 +144,8 @@ export function PanelPage() {
         ))}
       </div>
 
-      {/* Barra de progreso de estados */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs space-y-2.5">
-        <div className="flex items-center justify-between text-xs text-slate-600">
-          <span className="font-semibold text-slate-900">
-            Distribución del flujo ({solicitudes.length} solicitudes registradas)
-          </span>
-        </div>
-
-        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 flex">
-          <div
-            style={{ width: `${pctPendientes}%` }}
-            className="bg-amber-400 transition-[width] duration-300"
-            title={`Pendientes: ${pendientes} (${pctPendientes}%)`}
-          />
-          <div
-            style={{ width: `${pctProceso}%` }}
-            className="bg-sky-500 transition-[width] duration-300"
-            title={`En proceso: ${enProceso} (${pctProceso}%)`}
-          />
-          <div
-            style={{ width: `${pctCompletadas}%` }}
-            className="bg-emerald-500 transition-[width] duration-300"
-            title={`Completadas: ${completadas} (${pctCompletadas}%)`}
-          />
-          <div
-            style={{ width: `${pctCanceladas}%` }}
-            className="bg-rose-500 transition-[width] duration-300"
-            title={`Canceladas: ${canceladas} (${pctCanceladas}%)`}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-5 text-xs text-slate-600 pt-0.5">
-          <div className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-amber-400" aria-hidden="true" />
-            <span>
-              Pendientes:{" "}
-              <strong className="text-slate-900 font-medium tabular-nums">{pendientes}</strong> (
-              {pctPendientes}%)
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-sky-500" aria-hidden="true" />
-            <span>
-              En proceso:{" "}
-              <strong className="text-slate-900 font-medium tabular-nums">{enProceso}</strong> (
-              {pctProceso}%)
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span>
-              Completadas:{" "}
-              <strong className="text-slate-900 font-medium tabular-nums">{completadas}</strong> (
-              {pctCompletadas}%)
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-rose-500" aria-hidden="true" />
-            <span>
-              Canceladas:{" "}
-              <strong className="text-slate-900 font-medium tabular-nums">{canceladas}</strong> (
-              {pctCanceladas}%)
-            </span>
-          </div>
-        </div>
-      </div>
+      {/* Gráficos de distribución por estado y evaluaciones por familia */}
+      <DashboardCharts solicitudes={solicitudes} />
 
       {/* Tabla de Actividad Reciente */}
       <div className="rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden">
